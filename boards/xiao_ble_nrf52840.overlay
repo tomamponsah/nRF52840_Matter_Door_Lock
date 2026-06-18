@@ -1,0 +1,40 @@
+/*
+ * Devicetree overlay for the Seeed XIAO nRF52840 (Matter door lock).
+ *
+ * The Matter common board module (nrf/samples/matter/common/src/board) does
+ * DT_PATH(buttons) unconditionally, so the app will not COMPILE unless a
+ * `buttons` gpio-keys node exists -- even though this board has no physical
+ * buttons. We add ONE "phantom" button on a spare pin (D10) purely to satisfy
+ * that compile-time dependency. Nothing needs to be wired to it.
+ *
+ * Optional: if you ever solder a momentary switch between D10 and GND, it
+ * becomes a function button (hold ~3 s = factory reset / re-commission).
+ *
+ * The `leds` node (3 onboard LEDs) is already provided by the board, so the
+ * lock-state LED works without changes here.
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/input/input-event-codes.h>
+
+/ {
+	buttons {
+		compatible = "gpio-keys";
+
+		button0: button_0 {
+			/* D10 = P1.15; internal pull-up, active low (reads released when unwired) */
+			gpios = <&xiao_d 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+			label = "Function button (optional, unwired)";
+			zephyr,code = <INPUT_KEY_0>;
+		};
+	};
+
+	/*
+	 * Lock actuator output on D0 (P0.02). The app drives it HIGH while the
+	 * lock is "open" to trigger the house door, then auto-relocks after 500 ms.
+	 * GPIO_ACTIVE_HIGH -> logical 1 = pin high.
+	 */
+	lock_actuator: lock-actuator {
+		gpios = <&xiao_d 0 GPIO_ACTIVE_HIGH>;
+	};
+};

@@ -1,0 +1,38 @@
+# ---- Build output (everything regenerable lives here) ----
+/build/
+build*/
+
+# Loose firmware artifacts (the real ones are inside build/)
+*.uf2
+*.hex
+*.bin
+*.elf
+*.map
+*.lst
+
+# ---- West / Zephyr / NCS ----
+.west/
+twister-out/
+twister-out.*/
+*.cmake.stamp
+
+# ---- nRF Connect for VS Code / IDEs ----
+.vscode/
+.nrfconnect*/
+*.code-workspace
+.idea/
+
+# ---- Python (factory-data / helper scripts) ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# ---- OS junk ----
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ---- Misc ----
+*.log
+*.tmp
