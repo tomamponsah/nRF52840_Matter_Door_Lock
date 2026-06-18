@@ -30,11 +30,13 @@
 	};
 
 	/*
-	 * Lock actuator output on D0 (P0.02). The app drives it HIGH while the
-	 * lock is "open" to trigger the house door, then auto-relocks after 500 ms.
+	 * Lock actuator output on D0 (P0.02), declared under /zephyr,user so the app
+	 * can grab it with GPIO_DT_SPEC_GET (a bare node has no binding, so its gpios
+	 * cells aren't generated). The app drives it HIGH while the lock is "open" to
+	 * trigger the house door, then auto-relocks after 500 ms.
 	 * GPIO_ACTIVE_HIGH -> logical 1 = pin high.
 	 */
-	lock_actuator: lock-actuator {
-		gpios = <&xiao_d 0 GPIO_ACTIVE_HIGH>;
+	zephyr,user {
+		lock-actuator-gpios = <&xiao_d 0 GPIO_ACTIVE_HIGH>;
 	};
 };

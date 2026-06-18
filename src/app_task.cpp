@@ -39,7 +39,7 @@ constexpr EndpointId kLockEndpointId = 1;
 
 /* Lock actuator output (D0) + momentary auto-relock. The lock reports "Unlocked"
  * only long enough to trigger the house door, then relocks itself. */
-const struct gpio_dt_spec sLockActuator = GPIO_DT_SPEC_GET(DT_NODELABEL(lock_actuator), gpios);
+const struct gpio_dt_spec sLockActuator = GPIO_DT_SPEC_GET(DT_PATH(zephyr_user), lock_actuator_gpios);
 k_timer sAutoRelockTimer;
 constexpr uint32_t kAutoRelockTimeMs = 500;
 
@@ -65,19 +65,19 @@ void AppStatusLedHandler()
 
 	switch (board.GetDeviceState()) {
 	case Nrf::DeviceState::DeviceDisconnected:
-		/* No network yet: slow blink (~once every 2 s). */
-		blue.Blink(200, 1800);
+		/* Not connected and not pairing: very slow blink (2 s on / 2 s off). */
+		blue.Blink(2000, 2000);
 		break;
 	case Nrf::DeviceState::DeviceAdvertisingBLE:
-		/* Advertising / pairing mode: fast blink. */
-		blue.Blink(200, 200);
+		/* Pairing mode (advertising for commissioning): clear, steady blink. */
+		blue.Blink(500, 500);
 		break;
 	case Nrf::DeviceState::DeviceConnectedBLE:
-		/* Commissioning over BLE in progress: very fast blink. */
-		blue.Blink(50, 50);
+		/* Commissioning in progress (phone connected over BLE): fast blink. */
+		blue.Blink(100, 100);
 		break;
 	case Nrf::DeviceState::DeviceProvisioned:
-		/* Normal connected state: all status LEDs off (energy saving). */
+		/* Normal connected state: LED off to save energy. */
 		blue.Set(false);
 		break;
 	default:
@@ -334,6 +334,10 @@ CHIP_ERROR AppTask::Init()
 		LOG_ERR("User interface initialization failed.");
 		return CHIP_ERROR_INCORRECT_STATE;
 	}
+
+	/* Distinctive boot marker: if you see this in the serial console you are
+	 * running THIS firmware (blue = status LED, green = door, D0 = actuator). */
+	LOG_INF("=== Door Device firmware booted: blue=status, green=door, D0=actuator ===");
 
 	/* Register Matter event handler that controls the connectivity status LED based on the captured Matter network
 	 * state. */
