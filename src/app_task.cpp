@@ -5,6 +5,7 @@
  */
 
 #include "app_task.h"
+#include "battery.h"
 #include "bolt_lock_manager.h"
 #include "clusters/identify.h"
 
@@ -53,6 +54,32 @@ void AutoRelockTimerHandler(k_timer * /* timer */)
 	});
 }
 
+/* Battery monitor: flash the red LED (1 s on / 1 s off) when the LiPo drops below
+ * 10 %. Red isn't used for anything else (status = blue, door = green). */
+k_timer sBatteryTimer;
+constexpr uint32_t kBatteryCheckIntervalMs = 60000; /* 1 minute */
+constexpr int kLowBatteryPercent = 10;
+
+void BatteryCheckHandler(k_timer * /* timer */)
+{
+	Nrf::PostTask([] {
+		int mv = Battery::ReadMilliVolts();
+		if (mv < 0) {
+			LOG_WRN("Battery read failed");
+			return;
+		}
+		int pct = Battery::PercentFromMilliVolts(mv);
+		LOG_INF("Battery: %d mV (%d%%)", mv, pct);
+
+		Nrf::LEDWidget &red = Nrf::GetBoard().GetLED(Nrf::DeviceLeds::LED1);
+		if (pct < kLowBatteryPercent) {
+			red.Blink(1000, 1000); /* low battery */
+		} else {
+			red.Set(false);
+		}
+	});
+}
+
 /* Custom status LED: use ONLY the blue LED (LED3), and keep it OFF in the normal
  * provisioned state to save power. "No connection yet" and "advertising" use
  * distinct blink rates so the two modes are separable. Red (LED1) is never used;
@@ -60,7 +87,7 @@ void AutoRelockTimerHandler(k_timer * /* timer */)
 void AppStatusLedHandler()
 {
 	Nrf::Board &board = Nrf::GetBoard();
-	board.GetLED(Nrf::DeviceLeds::LED1).Set(false); /* never use the red LED */
+	/* Red LED (LED1) is owned by the battery monitor (low-battery flash). */
 	Nrf::LEDWidget &blue = board.GetLED(Nrf::DeviceLeds::LED3);
 
 	switch (board.GetDeviceState()) {
@@ -384,6 +411,14 @@ CHIP_ERROR AppTask::Init()
 	gpio_pin_configure_dt(&sLockActuator, GPIO_OUTPUT_INACTIVE);
 	k_timer_init(&sAutoRelockTimer, &AutoRelockTimerHandler, nullptr);
 
+	/* Start periodic battery monitoring (flashes the red LED below 10 %). */
+	if (Battery::Init()) {
+		k_timer_init(&sBatteryTimer, &BatteryCheckHandler, nullptr);
+		k_timer_start(&sBatteryTimer, K_SECONDS(5), K_MSEC(kBatteryCheckIntervalMs));
+	} else {
+		LOG_WRN("Battery monitoring disabled (ADC init failed)");
+	}
+
 	/* Register Door Lock test event trigger */
 #ifdef CONFIG_NCS_SAMPLE_MATTER_TEST_EVENT_TRIGGERS
 	ReturnErrorOnFailure(Nrf::Matter::TestEventTrigger::Instance().RegisterTestEventTrigger(
@@ -392,6 +427,9 @@ CHIP_ERROR AppTask::Init()
 #endif
 
 	ReturnErrorOnFailure(sIdentifyCluster.Init());
+
+	/* Print the onboarding QR-code payload + browser URL to the console at boot. */
+	PrintOnboardingCodes(chip::RendezvousInformationFlags(chip::RendezvousInformationFlag::kBLE));
 
 	return Nrf::Matter::StartServer();
 }

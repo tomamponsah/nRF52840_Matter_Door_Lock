@@ -16,6 +16,8 @@
 
 #include <zephyr/dt-bindings/gpio/gpio.h>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
+#include <zephyr/dt-bindings/adc/adc.h>
+#include <zephyr/dt-bindings/adc/nrf-saadc.h>
 
 / {
 	buttons {
@@ -38,5 +40,27 @@
 	 */
 	zephyr,user {
 		lock-actuator-gpios = <&xiao_d 0 GPIO_ACTIVE_HIGH>;
+
+		/* Battery voltage: AIN7 (P0.31) through the XIAO's onboard divider,
+		 * enabled by driving P0.14 low while sampling. */
+		io-channels = <&adc 7>;
+		vbat-read-enable-gpios = <&gpio0 14 GPIO_ACTIVE_LOW>;
+	};
+};
+
+/* SAADC channel for the battery sense pin (AIN7 / P0.31). */
+&adc {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@7 {
+		reg = <7>;
+		zephyr,gain = "ADC_GAIN_1_6";
+		zephyr,reference = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive = <NRF_SAADC_AIN7>;
+		zephyr,resolution = <12>;
+		zephyr,oversampling = <4>;
 	};
 };

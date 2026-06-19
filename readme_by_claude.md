@@ -88,14 +88,34 @@ auto-relocks itself.
 |-----|---------|
 | **Blue** | Status only: slow blink = no network · fast blink = advertising/pairing · very fast = commissioning · **off = connected** (energy saving) |
 | **Green** | On while the door is open (same ~500 ms window as D0) |
-| Red | Unused |
+| **Red** | Flashes 1 s on / 1 s off when the battery drops below 10 % (`src/battery.cpp`) |
 
-## Serial console
-USB-C CDC at **115200 baud**. To open it: Ctrl+Shift+P → **"nRF Terminal: Start
-terminal and connect to port"** → pick the XIAO's COM port. Useful shell commands:
-- `matter onboardingcodes ble` — print the QR + manual pairing code
-- `matter config` — show passcode / discriminator
-- `matter ble adv start` — start BLE advertising
+## Serial console (UART/CDC shell)
+USB-C CDC at **115200 baud**. Open it in VS Code: Ctrl+Shift+P → **"nRF Terminal:
+Start terminal and connect to port"** → pick the XIAO's COM port. The Matter shell
+is enabled (`CONFIG_CHIP_LIB_SHELL=y`); press **Tab** to auto-complete and **`help`**
+for the full list.
+
+| Command | What it does |
+|---|---|
+| `help` | List all available shell commands |
+| `matter` | List the Matter sub-commands |
+| `matter onboardingcodes ble` | Print the QR payload (`MT:…`), the `qrcode.html` URL, and the manual pairing code |
+| `matter config` | Show VendorId, ProductId, HardwareVersion, **PinCode**, **Discriminator** |
+| `matter device factoryreset` | Wipe the fabric + Thread credentials, reboot **unprovisioned** (back to pairing) |
+| `matter device opencommissioningwindow` | Open the commissioning window (pairing mode) |
+| `matter device closecommissioningwindow` | Close the commissioning window |
+| `matter ble adv start` | Start BLE advertising |
+| `matter ble adv stop` | Stop BLE advertising |
+| `kernel reboot cold` | Reboot the device |
+
+Printed automatically on boot:
+- `=== Door Device firmware booted: blue=status, green=door, D0=actuator ===`
+- the onboarding `SetupQRCode` + `qrcode.html` URL + manual code (from `AppTask::Init`)
+- `Battery: <mV> (<%>)` at ~5 s, then every minute (from `src/battery.cpp`)
+
+> `factoryreset` is the no-button way to re-pair; the alternative is holding a wired
+> **D10** button ~6 s.
 
 ---
 
@@ -154,3 +174,26 @@ won't compile without one) and the `lock_actuator` output on D0.
   the shell commands instead of trying to catch boot output.
 - `matter ble adv start` only advertises; it does **not** open the commissioning
   window. `CONFIG_CHIP_ENABLE_PAIRING_AUTOSTART=y` does.
+
+## TODO: battery level reporting (parked)
+Goal: show battery % + low-battery warning in Apple Home. Two parts:
+
+**1. Matter data model — add the Power Source cluster (0x002F).**
+- The lock's data model (`src/default_zap/`) has no Power Source cluster; the only
+  NCS sample that does is **`smoke_co_alarm`** (`server cluster PowerSource` on its
+  endpoint) — use it as the donor.
+- The build uses the **committed** `zap-generated/` files (`chip_configure_data_model`
+  with `BYPASS_IDL`), so editing `lock.matter` alone does nothing — you must
+  **regenerate** `zap-generated/` from an edited `lock.zap`.
+- That needs the **ZAP tool**, which isn't installed. Bootstrap it with
+  `modules/lib/matter/scripts/tools/zap/zap_download.py`, edit `lock.zap` (add the
+  Power Source cluster to endpoint 1, e.g. via `west zap-gui`), then regenerate with
+  `scripts/tools/zap/generate.py`. Keep the zap version matched to the SDK.
+
+**2. Firmware — read the LiPo. ✅ DONE** (`src/battery.cpp` + the overlay's `&adc`
+channel). Reads AIN7/P0.31 via the onboard divider (enable P0.14), logs
+`Battery: <mV> (<%>)` every minute, and flashes the **red LED** below 10 %.
+- **Calibrate:** compare the logged mV to a multimeter and adjust `kDividerNum`/
+  `kDividerDen` (and the empty/full thresholds) in `src/battery.cpp`.
+- Only **part 1** remains: feed `Battery::Percent()` into the Power Source cluster's
+  `BatPercentRemaining` + `BatChargeLevel` so the % shows in Apple Home.
