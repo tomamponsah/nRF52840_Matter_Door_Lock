@@ -64,3 +64,14 @@
 		zephyr,oversampling = <4>;
 	};
 };
+
+/*
+ * POWER: the physical UART (UARTE0, the TX/RX header pins) is unused -- the debug
+ * console/shell/log all run over USB-CDC, a separate peripheral. Leaving UARTE0
+ * enabled keeps the 16 MHz HFXO running 24/7 and blocks the nRF52840 from reaching
+ * its ~µA sleep. Disable it. This does NOT affect the USB-C serial shell, which
+ * only draws power while a USB cable (VBUS) is connected.
+ */
+&uart0 {
+	status = "disabled";
+};
