@@ -109,6 +109,11 @@ for the full list.
 | `matter ble adv stop` | Stop BLE advertising |
 | `kernel reboot cold` | Reboot the device |
 
+> USB is **only switched on while a cable is connected** (see *Power consumption*).
+> Plugging in at any time brings the COM port up within a second; anything logged
+> while no cable was connected is discarded. To see the boot output, boot **with**
+> the cable already plugged in.
+
 Printed automatically on boot:
 - `=== Door Device firmware booted: blue=status, green=door, D0=actuator ===`
 - the onboarding `SetupQRCode` + `qrcode.html` URL + manual code (from `AppTask::Init`)
@@ -166,6 +171,36 @@ Use the included generator to keep them in sync.
 
 `boards/xiao_ble_nrf52840.overlay` adds a phantom `buttons` node (the lock sample
 won't compile without one) and the `lock_actuator` output on D0.
+
+---
+
+## Power consumption
+Runs as a Matter **ICD / Thread Sleepy End Device** (MTD-SED, SIT mode). Measured on
+battery with a multimeter in series with the battery (no USB cable):
+
+| Firmware state | Sleep baseline | Notes |
+|---|---|---|
+| Before power fixes | **~1.4–1.6 mA** | spikes to ~5 mA; HFXO pinned on permanently |
+| UARTE0 disabled only | ~1.4 mA | barely changed: UARTE0 wasn't the culprit |
+| + VBUS-gated USB | **~6–12 µA** | blips to ~1.2 mA on each radio poll (meter under-reads short peaks) |
+
+**What fixed it:** the nRF USB driver requests the 16 MHz HFXO the moment USB is
+*enabled* (cable or not) and only releases it on disable — and the XIAO board default
+enables USB at boot. Now:
+- `CONFIG_CDC_ACM_SERIAL_ENABLE_AT_BOOT=n` (`prj.conf`) — USB is initialized but not enabled
+- `src/usb_vbus_gate.c` — enables USB on cable plug-in (VBUS ready), disables it on
+  unplug (VBUS removed), plus a one-off VBUS check at boot. Shell/logs still work
+  whenever a cable is connected.
+- `&uart0 { status = "disabled"; }` (overlay) — the physical UART pins are unused
+  (console is USB-CDC); kept off as good practice.
+
+**Poll interval:** `CONFIG_CHIP_ICD_SLOW_POLL_INTERVAL=1000` (Nordic default 2500) —
+the device asks the HomePod for queued messages every 1 s, so an "unlock" from Apple
+Home arrives within ~1 s. Outgoing reports (e.g. doorbell) are sent immediately and
+don't wait for a poll. Shorter = faster response but proportionally more radio wake-ups.
+
+**Measuring tips:** measure on the **battery** side. Any USB cable carrying 5 V
+(even with data lines cut) counts as "plugged in" and switches USB — and the HFXO — on.
 
 ## Gotchas we hit
 - The `XIAO-BOOT` drive's 3 files (INFO_UF2.TXT etc.) are normal — seeing that drive
