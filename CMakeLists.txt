@@ -33,6 +33,7 @@ target_sources(app PRIVATE
   src/battery.cpp
   src/bolt_lock_manager.cpp
   src/main.cpp
+  src/usb_vbus_gate.c
   src/zcl_callbacks.cpp
   src/access/access_data_types.cpp
   src/access/access_manager_credentials.cpp
